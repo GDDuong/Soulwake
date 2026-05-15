@@ -1,0 +1,35 @@
+{
+  "schemaVersion": 1,
+  "id": "soulwake",
+  "version": "${version}",
+  "name": "Soulwake",
+  "description": "Revive fallen players through mystical shrines and soul rituals.",
+  "authors": [],
+  "contact": {},
+  "license": "MIT",
+  "icon": "assets/soulwake/icon.png",
+  "environment": "*",
+  "entrypoints": {
+    "fabric-datagen": [
+      "org.gdduong.soulwake.client.SoulwakeDataGenerator"
+    ],
+    "client": [
+      "org.gdduong.soulwake.client.SoulwakeClient"
+    ],
+    "main": [
+      "org.gdduong.soulwake.Soulwake"
+    ]
+  },
+  "mixins": [
+    "soulwake.mixins.json",
+    {
+      "config": "soulwake.client.mixins.json",
+      "environment": "client"
+    }
+  ],
+  "depends": {
+    "fabricloader": ">=${loader_version}",
+    "fabric": "*",
+    "minecraft": "${minecraft_version}"
+  }
+}

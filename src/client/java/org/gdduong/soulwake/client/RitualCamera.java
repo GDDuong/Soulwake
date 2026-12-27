@@ -13,6 +13,16 @@ public final class RitualCamera {
 
     public record Shot(Vec3 position, float yaw, float pitch) {}
 
+    public static boolean active() {
+        return scene != null && Minecraft.getInstance().player != null;
+    }
+
+    public static int barHeight(int height, float partial) {
+        double age = Minecraft.getInstance().player.tickCount - start + partial;
+        double t = Math.clamp(Math.min(age, scene.duration() - age) / 9.0, 0, 1);
+        return (int) Math.round(height * 0.12 * t * t * (3 - 2 * t));
+    }
+
     public static void start(Minecraft client, RitualScene next) {
         scene = null;
         if (next.duration() == 0 || client.player == null) return;

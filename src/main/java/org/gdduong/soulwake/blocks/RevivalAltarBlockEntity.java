@@ -21,6 +21,7 @@ import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
 import net.minecraft.world.phys.Vec3;
 import org.gdduong.soulwake.RitualScene;
+import org.gdduong.soulwake.Ghost;
 import org.gdduong.soulwake.Soulwake;
 import org.gdduong.soulwake.registry.ModBlocks;
 
@@ -66,7 +67,10 @@ public class RevivalAltarBlockEntity extends BlockEntity {
         hand = usedHand;
         elapsed = 0;
         user.setAttached(Soulwake.RITUAL, GlobalPos.of(world.dimension(), worldPosition));
-        if (target == user) user.setHealth(user.getMaxHealth());
+        if (target == user) {
+            Ghost.update(user, false, false);
+            user.setHealth(user.getMaxHealth());
+        }
         ServerPlayNetworking.send(user, new RitualScene(worldPosition, OPENING, false));
         world.playSound(null, worldPosition, SoundEvents.RESPAWN_ANCHOR_CHARGE, SoundSource.BLOCKS, 1, 0.6f);
         world.scheduleTick(worldPosition, ModBlocks.REVIVAL_ALTAR, 1);
@@ -134,6 +138,10 @@ public class RevivalAltarBlockEntity extends BlockEntity {
         RitualScene scene = new RitualScene(worldPosition, REBIRTH, true);
         ServerPlayNetworking.send(target, scene);
         if (user != target) ServerPlayNetworking.send(user, scene);
+        Component announcement = user == target
+                ? Component.translatable("soulwake.message.returned", target.getDisplayName())
+                : Component.translatable("soulwake.message.revived", user.getDisplayName(), target.getDisplayName());
+        world.getServer().getPlayerList().broadcastSystemMessage(announcement, false);
         return true;
     }
 

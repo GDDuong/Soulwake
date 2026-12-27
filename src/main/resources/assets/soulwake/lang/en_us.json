@@ -1,6 +1,8 @@
 {
   "block.soulwake.revival_altar": "Revival Altar",
   "item.soulwake.soul_essence": "Soul Essence",
+  "soulwake.message.returned": "%s returned from beyond the veil.",
+  "soulwake.message.revived": "%1$s called %2$s back from beyond the veil.",
   "soulwake.message.no_head": "The altar awaits the head of the fallen",
   "soulwake.message.interrupted": "The bond breaks. Stay near the altar and hold the head.",
   "soulwake.message.head_unknown": "This head bears no soul",

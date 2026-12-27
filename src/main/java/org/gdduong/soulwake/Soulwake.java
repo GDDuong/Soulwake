@@ -40,6 +40,8 @@ public class Soulwake implements ModInitializer {
 
     @Override
     public void onInitialize() {
+        Ghost.register();
+        RevivalMode mode = RevivalMode.load();
         ModBlocks.registerModBlocks();
         ModItems.registerModItems();
         PayloadTypeRegistry.clientboundPlay().register(RitualScene.TYPE, RitualScene.CODEC);
@@ -52,12 +54,18 @@ public class Soulwake implements ModInitializer {
 
         // Hardcore sets spectator mode after the respawn callback has run.
         ServerPlayerEvents.AFTER_RESPAWN.register((oldPlayer, player, alive) -> {
-            if (alive || !player.hasAttached(DEATH)) return;
-            if (isSolo(player)) {
+            if (alive) return;
+            // Some respawn paths fire before the new player has received its attachments.
+            if (!player.hasAttached(DEATH) && oldPlayer.hasAttached(DEATH)) {
+                player.setAttached(DEATH, oldPlayer.getAttached(DEATH));
+            }
+            if (!player.hasAttached(DEATH)) return;
+            if (mode.solo(player.level().getServer())) {
                 player.setAttached(SOLO, true);
-                player.setHealth(1);
-            } else if (!player.level().getServer().isHardcore()) {
-                clearDeath(player);
+                Ghost.update(player, true, true);
+            } else {
+                player.setGameMode(GameType.SPECTATOR);
+                Ghost.update(player, true, false);
             }
         });
 
@@ -71,12 +79,12 @@ public class Soulwake implements ModInitializer {
                         if (player.isSpectator()) player.setGameMode(GameType.SURVIVAL);
                         player.setAttached(SOLO, false);
                     }
-                    if (player.gameMode() == GameType.SURVIVAL && !inRitual(player)) {
-                        if (player.getHealth() > 1) player.setHealth(1);
-                        if (player.getAbsorptionAmount() > 0) player.setAbsorptionAmount(0);
-                    }
+                    boolean fragile = player.gameMode() == GameType.SURVIVAL && !inRitual(player);
+                    Ghost.update(player, fragile, fragile);
                 } else if (!player.isSpectator()) {
                     clearDeath(player);
+                } else {
+                    Ghost.update(player, true, false);
                 }
             }
         });
@@ -87,11 +95,6 @@ public class Soulwake implements ModInitializer {
                 item.setUnlimitedLifetime();
             }
         });
-    }
-
-    public static boolean isSolo(ServerPlayer player) {
-        var server = player.level().getServer();
-        return server.isSingleplayer() && !server.isPublished();
     }
 
     public static boolean isSoloReturn(ServerPlayer player) {
@@ -132,6 +135,7 @@ public class Soulwake implements ModInitializer {
     }
 
     public static void clearDeath(ServerPlayer player) {
+        Ghost.update(player, false, false);
         player.removeAttached(DEATH);
         player.removeAttached(SOLO);
     }

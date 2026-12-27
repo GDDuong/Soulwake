@@ -4,9 +4,9 @@
   "soulwake.message.no_head": "Place the fallen player's head in the altar",
   "soulwake.message.no_essence": "A Soul Essence is required in the offering slot",
   "soulwake.message.head_unknown": "This head bears no soul",
-  "soulwake.message.already_revived": "This altar has already restored that soul",
+  "soulwake.message.invalid_death": "This head does not match a fallen player awaiting revival",
+  "soulwake.message.revival_failed": "Revival failed. Check the space above the altar.",
   "soulwake.message.player_absent": "That soul is not present in this world",
-  "soulwake.message.player_alive": "That player is not dead",
   "soulwake.message.revived_user": "You revived %s",
   "soulwake.message.revived_target": "The altar calls you back among the living..."
 }

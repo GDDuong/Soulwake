@@ -20,7 +20,9 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.item.component.ResolvableProfile;
 import org.gdduong.soulwake.registry.ModBlocks;
 import org.gdduong.soulwake.registry.ModItems;
-import org.gdduong.soulwake.registry.ModScreenHandlers;
+import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
+import net.minecraft.world.level.GameType;
+import org.gdduong.soulwake.blocks.RevivalAltarBlockEntity;
 
 import java.util.UUID;
 
@@ -28,6 +30,10 @@ public class Soulwake implements ModInitializer {
 
     public static final String MOD_ID = "soulwake";
     private static final String DEATH_KEY = "soulwake:death_id";
+    private static final AttachmentType<Boolean> SOLO = AttachmentRegistry.createPersistent(
+            Identifier.fromNamespaceAndPath(MOD_ID, "solo_return"), Codec.BOOL);
+    public static final AttachmentType<GlobalPos> RITUAL = AttachmentRegistry.create(
+            Identifier.fromNamespaceAndPath(MOD_ID, "ritual"));
     private static final AttachmentType<String> DEATH = AttachmentRegistry.create(
             Identifier.fromNamespaceAndPath(MOD_ID, "death_id"),
             builder -> builder.persistent(Codec.STRING).copyOnDeath());
@@ -36,7 +42,7 @@ public class Soulwake implements ModInitializer {
     public void onInitialize() {
         ModBlocks.registerModBlocks();
         ModItems.registerModItems();
-        ModScreenHandlers.registerScreenHandlers();
+        PayloadTypeRegistry.clientboundPlay().register(RitualScene.TYPE, RitualScene.CODEC);
 
         ServerLivingEntityEvents.AFTER_DEATH.register((entity, source) -> {
             if (entity instanceof ServerPlayer player) {
@@ -46,7 +52,11 @@ public class Soulwake implements ModInitializer {
 
         // Hardcore sets spectator mode after the respawn callback has run.
         ServerPlayerEvents.AFTER_RESPAWN.register((oldPlayer, player, alive) -> {
-            if (!alive && !player.level().getServer().isHardcore()) {
+            if (alive || !player.hasAttached(DEATH)) return;
+            if (isSolo(player)) {
+                player.setAttached(SOLO, true);
+                player.setHealth(1);
+            } else if (!player.level().getServer().isHardcore()) {
                 clearDeath(player);
             }
         });
@@ -54,7 +64,18 @@ public class Soulwake implements ModInitializer {
         // Also retire the record when an admin restores a spectator to play.
         ServerTickEvents.END_SERVER_TICK.register(server -> {
             for (ServerPlayer player : server.getPlayerList().getPlayers()) {
-                if (player.isAlive() && !player.isSpectator() && player.hasAttached(DEATH)) {
+                if (!player.isAlive() || !player.hasAttached(DEATH)) continue;
+                if (player.hasAttached(SOLO)) {
+                    // Hardcore selects Spectator after AFTER_RESPAWN.
+                    if (Boolean.TRUE.equals(player.getAttached(SOLO))) {
+                        if (player.isSpectator()) player.setGameMode(GameType.SURVIVAL);
+                        player.setAttached(SOLO, false);
+                    }
+                    if (player.gameMode() == GameType.SURVIVAL && !inRitual(player)) {
+                        if (player.getHealth() > 1) player.setHealth(1);
+                        if (player.getAbsorptionAmount() > 0) player.setAbsorptionAmount(0);
+                    }
+                } else if (!player.isSpectator()) {
                     clearDeath(player);
                 }
             }
@@ -66,6 +87,23 @@ public class Soulwake implements ModInitializer {
                 item.setUnlimitedLifetime();
             }
         });
+    }
+
+    public static boolean isSolo(ServerPlayer player) {
+        var server = player.level().getServer();
+        return server.isSingleplayer() && !server.isPublished();
+    }
+
+    public static boolean isSoloReturn(ServerPlayer player) {
+        return player.hasAttached(SOLO) && player.gameMode() == GameType.SURVIVAL;
+    }
+
+    public static boolean inRitual(ServerPlayer player) {
+        GlobalPos pos = player.getAttached(RITUAL);
+        return pos != null && pos.dimension().equals(player.level().dimension())
+                && player.distanceToSqr(net.minecraft.world.phys.Vec3.atCenterOf(pos.pos())) <= 64
+                && player.level().getBlockEntity(pos.pos()) instanceof RevivalAltarBlockEntity altar
+                && altar.isChanneling(player);
     }
 
     private static void dropPlayerHead(ServerPlayer player) {
@@ -95,5 +133,6 @@ public class Soulwake implements ModInitializer {
 
     public static void clearDeath(ServerPlayer player) {
         player.removeAttached(DEATH);
+        player.removeAttached(SOLO);
     }
 }

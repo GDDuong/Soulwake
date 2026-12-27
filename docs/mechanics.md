@@ -8,9 +8,13 @@ The Revival Altar cannot be crafted. It generates in a rare structure. Players c
 
 ## Revival ritual
 
-The prototype uses the fallen player's head and Soul Essence. The planned ritual adds a challenge that can kill the player performing it. The challenge, its difficulty and the consequences of failure beyond that risk are still open.
+Right-click the altar with the head from the current death. The ritual takes six seconds. Hold the head and stay within eight blocks while three spirals of soul fire converge. The opening camera move lasts 2.5 seconds. Success consumes the head and starts a three-second rebirth shot for the revived player and the person who performed the ritual. Soul Essence is no longer required.
 
-## Singleplayer
+In an unpublished singleplayer world, respawning after death leaves the player at half a heart. Starting the ritual with their own head restores health temporarily. Interruption restores the cap, and success lifts it for that life. In multiplayer, the fallen player must be online and spectating with a matching death record.
+
+The planned challenge can kill the person performing the ritual. Its mechanics and difficulty remain open.
+
+## Longer-term singleplayer plans
 
 1. On death, the player briefly becomes a ghost during a cutscene.
 2. The player returns to Survival at their spawn point with half a heart. They can continue normal survival activities, but must recover their head and find an altar before time runs out.

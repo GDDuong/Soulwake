@@ -4,6 +4,7 @@
   "package": "org.gdduong.soulwake.mixin.client",
   "compatibilityLevel": "JAVA_25",
   "client": [
+    "RitualCameraMixin"
   ],
   "injectors": {
     "defaultRequire": 1

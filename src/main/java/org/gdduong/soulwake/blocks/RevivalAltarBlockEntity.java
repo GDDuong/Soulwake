@@ -1,168 +1,182 @@
 package org.gdduong.soulwake.blocks;
 
-import org.gdduong.soulwake.Soulwake;
-import net.fabricmc.fabric.api.menu.v1.ExtendedMenuProvider;
-import net.minecraft.ChatFormatting;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.NonNullList;
+import net.minecraft.core.GlobalPos;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
-import net.minecraft.world.Container;
-import net.minecraft.world.entity.player.Inventory;
-import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.Pose;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.Items;
 import net.minecraft.world.item.component.ItemContainerContents;
-import net.minecraft.world.item.component.ResolvableProfile;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
 import net.minecraft.world.phys.Vec3;
+import org.gdduong.soulwake.RitualScene;
+import org.gdduong.soulwake.Soulwake;
 import org.gdduong.soulwake.registry.ModBlocks;
-import org.gdduong.soulwake.registry.ModItems;
-import org.gdduong.soulwake.screen.RevivalAltarScreenHandler;
 
 import java.util.Set;
 import java.util.UUID;
 
-public class RevivalAltarBlockEntity extends BlockEntity implements Container, ExtendedMenuProvider<BlockPos> {
-
-    private final NonNullList<ItemStack> stacks = NonNullList.withSize(2, ItemStack.EMPTY);
+public class RevivalAltarBlockEntity extends BlockEntity {
+    private static final int OPENING = 50, REVIVE = 120, REBIRTH = 60;
+    private UUID caster, soul;
+    private InteractionHand hand;
+    private int elapsed;
+    private ItemContainerContents oldOfferings;
 
     public RevivalAltarBlockEntity(BlockPos pos, BlockState state) {
         super(ModBlocks.REVIVAL_ALTAR_BLOCK_ENTITY, pos, state);
     }
 
-    @Override
-    public BlockPos getScreenOpeningData(ServerPlayer player) {
-        return this.worldPosition;
+    public boolean isChanneling(ServerPlayer user) {
+        return user.getUUID().equals(caster) && elapsed < REVIVE;
     }
 
-    @Override
-    public AbstractContainerMenu createMenu(int syncId, Inventory playerInventory, Player player) {
-        return new RevivalAltarScreenHandler(syncId, playerInventory, this);
-    }
-
-    @Override
-    public Component getDisplayName() {
-        return Component.translatable("block.soulwake.revival_altar");
-    }
-
-    public boolean tryRevive(ServerPlayer user) {
-        if (!getItem(0).is(Items.PLAYER_HEAD)) return fail(user, "soulwake.message.no_head");
-        if (!getItem(1).is(ModItems.SOUL_ESSENCE)) return fail(user, "soulwake.message.no_essence");
-
-        ResolvableProfile profile = getItem(0).get(DataComponents.PROFILE);
-        if (profile == null) return fail(user, "soulwake.message.head_unknown");
-
-        UUID targetId = profile.partialProfile().id();
-
-        ServerLevel world = (ServerLevel) getLevel();
-        ServerPlayer target = world.getServer().getPlayerList().getPlayer(targetId);
-        if (target == null) return fail(user, "soulwake.message.player_absent");
-        if (!target.isAlive() || !target.isSpectator() || !Soulwake.matchesDeath(target, getItem(0))) {
-            return fail(user, "soulwake.message.invalid_death");
+    public void begin(ServerPlayer user, InteractionHand usedHand) {
+        ServerLevel world = user.level();
+        returnOldOfferings(world);
+        if (caster != null || Soulwake.inRitual(user) || user.isSpectator() || !user.isAlive()) return;
+        ItemStack head = user.getItemInHand(usedHand);
+        var profile = head.get(DataComponents.PROFILE);
+        if (profile == null || !Soulwake.isDeathHead(head)) {
+            message(user, "head_unknown");
+            return;
         }
-
-        Vec3 spawn = Vec3.atBottomCenterOf(this.worldPosition.above());
-        if (!world.noCollision(target, target.getDimensions(target.getPose()).makeBoundingBox(spawn))
-                || !target.teleportTo(world, spawn.x, spawn.y, spawn.z,
-                Set.of(), target.getYRot(), target.getXRot(), false)
-                || !target.setGameMode(GameType.SURVIVAL)) {
-            return fail(user, "soulwake.message.revival_failed");
+        ServerPlayer target = world.getServer().getPlayerList().getPlayer(profile.partialProfile().id());
+        if (target == null) {
+            message(user, "player_absent");
+            return;
         }
+        if (!eligible(user, target, head)) {
+            message(user, "invalid_death");
+            return;
+        }
+        caster = user.getUUID();
+        soul = target.getUUID();
+        hand = usedHand;
+        elapsed = 0;
+        user.setAttached(Soulwake.RITUAL, GlobalPos.of(world.dimension(), worldPosition));
+        if (target == user) user.setHealth(user.getMaxHealth());
+        ServerPlayNetworking.send(user, new RitualScene(worldPosition, OPENING, false));
+        world.playSound(null, worldPosition, SoundEvents.RESPAWN_ANCHOR_CHARGE, SoundSource.BLOCKS, 1, 0.6f);
+        world.scheduleTick(worldPosition, ModBlocks.REVIVAL_ALTAR, 1);
+    }
 
+    private static boolean eligible(ServerPlayer user, ServerPlayer target, ItemStack head) {
+        return target != null && target.isAlive() && Soulwake.isDeathHead(head)
+                && Soulwake.matchesDeath(target, head)
+                && (user == target ? Soulwake.isSoloReturn(user) : target.isSpectator());
+    }
+
+    public void advance(ServerLevel world) {
+        if (caster == null) return;
+        if (elapsed < REVIVE) {
+            var players = world.getServer().getPlayerList();
+            ServerPlayer user = players.getPlayer(caster);
+            ServerPlayer target = players.getPlayer(soul);
+            if (user == null || !GlobalPos.of(world.dimension(), worldPosition).equals(user.getAttached(Soulwake.RITUAL))) {
+                caster = null;
+                return;
+            }
+            if (user.level() != world || !user.isAlive() || user.isSpectator()
+                    || !Soulwake.inRitual(user) || !eligible(user, target, user.getItemInHand(hand))) {
+                cancel(user, "interrupted");
+                return;
+            }
+            if (elapsed + 1 == REVIVE && !revive(world, user, target)) {
+                cancel(user, "revival_failed");
+                return;
+            }
+        }
+        elapsed++;
+        animate(world);
+        if (elapsed < REVIVE + REBIRTH) world.scheduleTick(worldPosition, ModBlocks.REVIVAL_ALTAR, 1);
+        else caster = null;
+    }
+
+    private void cancel(ServerPlayer user, String reason) {
+        caster = null;
+        if (user == null) return;
+        user.removeAttached(Soulwake.RITUAL);
+        ServerPlayNetworking.send(user, new RitualScene(worldPosition, 0, false));
+        message(user, reason);
+    }
+
+    private boolean revive(ServerLevel world, ServerPlayer user, ServerPlayer target) {
+        Vec3 spawn = Vec3.atBottomCenterOf(worldPosition.above());
+        var bounds = target.getDimensions(Pose.STANDING).makeBoundingBox(spawn);
+        if (!world.noCollision(target, bounds) || world.containsAnyLiquid(bounds)) return false;
+        if (target.isSpectator()) target.setCamera(target);
+        if (!target.teleportTo(world, spawn.x, spawn.y, spawn.z, Set.of(), target.getYRot(), 0, false)
+                || (target.isSpectator() && !target.setGameMode(GameType.SURVIVAL))) return false;
+
+        user.getItemInHand(hand).shrink(1);
+        user.removeAttached(Soulwake.RITUAL);
         Soulwake.clearDeath(target);
-        getItem(0).shrink(1);
-        getItem(1).shrink(1);
-        setChanged();
         target.removeAllEffects();
         target.setHealth(target.getMaxHealth());
         target.getFoodData().setFoodLevel(20);
-        target.getFoodData().setSaturation(5.0f);
+        target.getFoodData().setSaturation(5);
         target.clearFire();
-        target.fallDistance = 0.0f;
-
-        world.sendParticles(ParticleTypes.SOUL, spawn.x, spawn.y + 0.8, spawn.z, 30, 0.4, 0.6, 0.4, 0.02);
-        world.playSound(null, this.worldPosition, SoundEvents.BEACON_ACTIVATE, target.getSoundSource(), 1.0f, 1.0f);
-
-        user.sendOverlayMessage(Component.translatable("soulwake.message.revived_user", target.getName().getString()).withStyle(ChatFormatting.GREEN));
-        target.sendOverlayMessage(Component.translatable("soulwake.message.revived_target").withStyle(ChatFormatting.LIGHT_PURPLE));
+        target.fallDistance = 0;
+        world.playSound(null, worldPosition, SoundEvents.TOTEM_USE, SoundSource.BLOCKS, 0.8f, 0.8f);
+        world.sendParticles(ParticleTypes.TOTEM_OF_UNDYING, spawn.x, spawn.y + 1, spawn.z, 65, 0.3, 0.6, 0.3, 0.25);
+        RitualScene scene = new RitualScene(worldPosition, REBIRTH, true);
+        ServerPlayNetworking.send(target, scene);
+        if (user != target) ServerPlayNetworking.send(user, scene);
         return true;
     }
 
-    private static boolean fail(ServerPlayer user, String key) {
-        user.sendOverlayMessage(Component.translatable(key).withStyle(ChatFormatting.RED));
-        return false;
+    private void animate(ServerLevel world) {
+        boolean rising = elapsed >= REVIVE;
+        double t = rising ? (elapsed - REVIVE) / (double) REBIRTH : elapsed / (double) REVIVE;
+        Vec3 center = Vec3.atBottomCenterOf(worldPosition.above());
+        if (!rising && elapsed % 20 == 0) {
+            world.playSound(null, worldPosition, SoundEvents.AMETHYST_BLOCK_CHIME,
+                    SoundSource.BLOCKS, 1, (float) (0.6 + t));
+        }
+        for (int i = 0; i < 3; i++) {
+            double angle = elapsed * 0.14 + i * 2 * Math.PI / 3;
+            double radius = rising ? 0.45 + t * 1.6 : 1.9 - 1.75 * t;
+            world.sendParticles(rising ? ParticleTypes.END_ROD : ParticleTypes.SOUL_FIRE_FLAME,
+                    center.x + Math.cos(angle) * radius, center.y + 0.1 + t * (rising ? 3 : 1.6),
+                    center.z + Math.sin(angle) * radius, 1, 0, 0, 0, 0.01);
+        }
+    }
+
+    private static void message(ServerPlayer user, String key) {
+        user.sendOverlayMessage(Component.translatable("soulwake.message." + key));
+    }
+
+    // Preserve offerings from worlds saved before the menu was retired.
+    void returnOldOfferings(ServerLevel world) {
+        if (oldOfferings == null) return;
+        oldOfferings.nonEmptyItemCopyStream().forEach(stack ->
+                net.minecraft.world.Containers.dropItemStack(world, worldPosition.getX() + 0.5,
+                        worldPosition.getY() + 1, worldPosition.getZ() + 0.5, stack));
+        oldOfferings = null;
+        setChanged();
     }
 
     @Override
     protected void saveAdditional(ValueOutput view) {
         super.saveAdditional(view);
-        view.store("Inventory", ItemContainerContents.CODEC, ItemContainerContents.fromItems(this.stacks));
+        if (oldOfferings != null) view.store("Inventory", ItemContainerContents.CODEC, oldOfferings);
     }
 
     @Override
     protected void loadAdditional(ValueInput view) {
         super.loadAdditional(view);
-        view.read("Inventory", ItemContainerContents.CODEC)
-                .ifPresent(contents -> contents.copyInto(this.stacks));
-    }
-
-    @Override
-    public int getContainerSize() {
-        return 2;
-    }
-
-    @Override
-    public boolean isEmpty() {
-        for (ItemStack stack : this.stacks) {
-            if (!stack.isEmpty()) return false;
-        }
-        return true;
-    }
-
-    @Override
-    public ItemStack getItem(int slot) {
-        return this.stacks.get(slot);
-    }
-
-    @Override
-    public ItemStack removeItem(int slot, int amount) {
-        ItemStack result = this.stacks.get(slot).split(amount);
-        if (!result.isEmpty()) setChanged();
-        return result;
-    }
-
-    @Override
-    public ItemStack removeItemNoUpdate(int slot) {
-        ItemStack stack = this.stacks.get(slot);
-        this.stacks.set(slot, ItemStack.EMPTY);
-        return stack;
-    }
-
-    @Override
-    public void setItem(int slot, ItemStack stack) {
-        stack.setCount(Math.min(stack.getCount(), getMaxStackSize()));
-        this.stacks.set(slot, stack);
-        setChanged();
-    }
-
-    @Override
-    public boolean stillValid(Player player) {
-        return player.distanceToSqr(
-                this.worldPosition.getX() + 0.5, this.worldPosition.getY() + 0.5, this.worldPosition.getZ() + 0.5) <= 64.0;
-    }
-
-    @Override
-    public void clearContent() {
-        this.stacks.clear();
+        oldOfferings = view.read("Inventory", ItemContainerContents.CODEC).orElse(null);
     }
 }

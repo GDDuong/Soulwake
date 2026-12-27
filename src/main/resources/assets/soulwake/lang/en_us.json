@@ -1,12 +1,10 @@
 {
   "block.soulwake.revival_altar": "Revival Altar",
   "item.soulwake.soul_essence": "Soul Essence",
-  "soulwake.message.no_head": "Place the fallen player's head in the altar",
-  "soulwake.message.no_essence": "A Soul Essence is required in the offering slot",
+  "soulwake.message.no_head": "The altar awaits the head of the fallen",
+  "soulwake.message.interrupted": "The bond breaks. Stay near the altar and hold the head.",
   "soulwake.message.head_unknown": "This head bears no soul",
   "soulwake.message.invalid_death": "This head does not match a fallen player awaiting revival",
   "soulwake.message.revival_failed": "Revival failed. Check the space above the altar.",
-  "soulwake.message.player_absent": "That soul is not present in this world",
-  "soulwake.message.revived_user": "You revived %s",
-  "soulwake.message.revived_target": "The altar calls you back among the living..."
+  "soulwake.message.player_absent": "That soul is not present in this world"
 }

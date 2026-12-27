@@ -1,0 +1,29 @@
+# Gradle and Java output
+.gradle/
+build/
+out/
+*.class
+hs_err_pid*.log
+replay_pid*.log
+
+# Local Minecraft instances, saves and logs
+/run/
+/runClient/
+/runServer/
+*.log
+
+# IDE and desktop files
+.idea/
+*.iml
+.vscode/
+.classpath
+.project
+.settings/
+.DS_Store
+Thumbs.db
+
+# Local tools and secrets
+/claude.exe
+.env
+.env.*
+!.env.example

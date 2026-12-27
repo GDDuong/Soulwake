@@ -1,18 +1,22 @@
 package org.gdduong.soulwake.registry;
 
-import net.minecraft.block.AbstractBlock;
-import net.minecraft.block.Block;
-import net.minecraft.block.Blocks;
-import net.minecraft.item.BlockItem;
-import net.minecraft.item.Item;
-import net.minecraft.registry.Registries;
-import net.minecraft.registry.Registry;
-import net.minecraft.registry.RegistryKey;
-import net.minecraft.registry.RegistryKeys;
-import net.minecraft.util.Identifier;
-
+import net.fabricmc.fabric.api.creativetab.v1.CreativeModeTabEvents;
+import net.fabricmc.fabric.api.object.builder.v1.block.entity.FabricBlockEntityTypeBuilder;
+import net.minecraft.core.Registry;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.item.CreativeModeTabs;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.entity.BlockEntityType;
+import net.minecraft.world.level.block.state.BlockBehaviour;
 import org.gdduong.soulwake.Soulwake;
 import org.gdduong.soulwake.blocks.RevivalAltarBlock;
+import org.gdduong.soulwake.blocks.RevivalAltarBlockEntity;
 
 import java.util.function.Function;
 
@@ -21,39 +25,46 @@ public class ModBlocks {
     public static final Block REVIVAL_ALTAR = register(
             "revival_altar",
             RevivalAltarBlock::new,
-            AbstractBlock.Settings.copy(Blocks.OBSIDIAN),
+            BlockBehaviour.Properties.ofFullCopy(Blocks.OBSIDIAN),
             true
     );
 
+    public static final BlockEntityType<RevivalAltarBlockEntity> REVIVAL_ALTAR_BLOCK_ENTITY = Registry.register(
+            BuiltInRegistries.BLOCK_ENTITY_TYPE,
+            Identifier.fromNamespaceAndPath(Soulwake.MOD_ID, "revival_altar"),
+            FabricBlockEntityTypeBuilder.create(RevivalAltarBlockEntity::new, REVIVAL_ALTAR).build()
+    );
+
     private static Block register(String name,
-                                  Function<AbstractBlock.Settings, Block> factory,
-                                  AbstractBlock.Settings settings,
+                                  Function<BlockBehaviour.Properties, Block> factory,
+                                  BlockBehaviour.Properties settings,
                                   boolean registerItem) {
 
-        Identifier id = Identifier.of(Soulwake.MOD_ID, name);
+        Identifier id = Identifier.fromNamespaceAndPath(Soulwake.MOD_ID, name);
 
-        RegistryKey<Block> blockKey = RegistryKey.of(RegistryKeys.BLOCK, id);
+        ResourceKey<Block> blockKey = ResourceKey.create(Registries.BLOCK, id);
 
-        Block block = factory.apply(settings.registryKey(blockKey));
+        Block block = factory.apply(settings.setId(blockKey));
 
-        Registry.register(Registries.BLOCK, blockKey, block);
+        Registry.register(BuiltInRegistries.BLOCK, blockKey, block);
 
         if (registerItem) {
-            RegistryKey<Item> itemKey = RegistryKey.of(RegistryKeys.ITEM, id);
+            ResourceKey<Item> itemKey = ResourceKey.create(Registries.ITEM, id);
 
             Item item = new BlockItem(block,
-                    new Item.Settings()
-                            .registryKey(itemKey)
-                            .useBlockPrefixedTranslationKey()
+                    new Item.Properties()
+                            .setId(itemKey)
+                            .useBlockDescriptionPrefix()
             );
 
-            Registry.register(Registries.ITEM, itemKey, item);
+            Registry.register(BuiltInRegistries.ITEM, itemKey, item);
         }
 
         return block;
     }
 
     public static void registerModBlocks() {
-        System.out.println("Registering blocks for Soulwake");
+        CreativeModeTabEvents.modifyOutputEvent(CreativeModeTabs.FUNCTIONAL_BLOCKS)
+                .register(output -> output.accept(REVIVAL_ALTAR));
     }
 }

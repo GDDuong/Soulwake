@@ -15,6 +15,7 @@ import net.minecraft.world.entity.Pose;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.ItemContainerContents;
 import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.storage.ValueInput;
@@ -46,6 +47,10 @@ public class RevivalAltarBlockEntity extends BlockEntity {
     public void begin(ServerPlayer user, InteractionHand usedHand) {
         ServerLevel world = user.level();
         returnOldOfferings(world);
+        if (getBlockState().getValue(RevivalAltarBlock.SPENT)) {
+            message(user, "spent");
+            return;
+        }
         if (caster != null || Soulwake.inRitual(user) || user.isSpectator() || !user.isAlive()) return;
         ItemStack head = user.getItemInHand(usedHand);
         var profile = head.get(DataComponents.PROFILE);
@@ -124,6 +129,7 @@ public class RevivalAltarBlockEntity extends BlockEntity {
         if (!target.teleportTo(world, spawn.x, spawn.y, spawn.z, Set.of(), target.getYRot(), 0, false)
                 || (target.isSpectator() && !target.setGameMode(GameType.SURVIVAL))) return false;
 
+        world.setBlock(worldPosition, getBlockState().setValue(RevivalAltarBlock.SPENT, true), Block.UPDATE_ALL);
         user.getItemInHand(hand).shrink(1);
         user.removeAttached(Soulwake.RITUAL);
         Soulwake.clearDeath(target);

@@ -24,7 +24,17 @@ Right-click the altar with the head from the current death. The ritual takes six
 
 Starting a self-revival restores health temporarily. Interruption restores the cap, and success lifts it for that life. In multiplayer, the fallen player must be online and spectating with a matching death record. Each successful revival sends one announcement to all players. The two camera shots hide the HUD and hands and animate black bars at the top and bottom.
 
-The planned challenge can kill the person performing the ritual. Its mechanics and difficulty remain open.
+Each altar supports one successful revival. Its crying obsidian surface becomes ordinary obsidian on success. A spent altar remains an altar and rejects further offerings. Failed or interrupted attempts leave it charged. Older worlds have no record of past altar use, so existing altars start charged.
+
+### Challenge proposal (not implemented)
+
+The current 3.5 seconds between camera shots are a placeholder. Replace that timer with two or three randomly ordered events, drawn without replacement. Return control before the first warning. Trigger the rebirth shot only after the final event succeeds.
+
+- **Echoes.** Three lanterns flare in sequence. Touch the corresponding stones in order. A nearby ghost can see the pattern repeated and guide the caster.
+- **Undertow.** Rings of soul fire close in. Move through the gaps as they cross the platform. Keep a clear route within eight blocks of the altar.
+- **False souls.** Several wisps approach the altar. Let the one matching the opening flame pass and strike the impostors. Use shape and movement as well as color.
+
+Keep every event solvable alone while holding the head. Start with a forgiving warning, then let mistakes cost health and eventually kill the caster. Decide whether failure should carry any cost beyond that during playtesting.
 
 ## Longer-term singleplayer plans
 

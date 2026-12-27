@@ -1,5 +1,6 @@
 {
   "variants": {
-    "": { "model": "soulwake:block/revival_altar" }
+    "spent=false": { "model": "soulwake:block/revival_altar" },
+    "spent=true": { "model": "minecraft:block/obsidian" }
   }
 }

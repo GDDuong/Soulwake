@@ -9,6 +9,7 @@ import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
 import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
 import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.GlobalPos;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.component.CustomData;
@@ -61,8 +62,7 @@ public class Soulwake implements ModInitializer {
 
         // Picking up and dropping a head creates a new item entity.
         ServerEntityEvents.ENTITY_LOAD.register((entity, world) -> {
-            if (entity instanceof ItemEntity item && item.getItem().is(Items.PLAYER_HEAD)
-                    && !deathId(item.getItem()).isEmpty()) {
+            if (entity instanceof ItemEntity item && isDeathHead(item.getItem())) {
                 item.setUnlimitedLifetime();
             }
         });
@@ -73,8 +73,15 @@ public class Soulwake implements ModInitializer {
         player.setAttached(DEATH, id);
         ItemStack head = new ItemStack(Items.PLAYER_HEAD);
         head.set(DataComponents.PROFILE, ResolvableProfile.createResolved(player.getGameProfile()));
-        head.set(DataComponents.CUSTOM_DATA, CustomData.EMPTY.update(tag -> tag.putString(DEATH_KEY, id)));
+        head.set(DataComponents.CUSTOM_DATA, CustomData.EMPTY.update(tag -> {
+            tag.putString(DEATH_KEY, id);
+            tag.store(HeadRecovery.ORIGIN, GlobalPos.CODEC, GlobalPos.of(player.level().dimension(), player.blockPosition()));
+        }));
         player.drop(head, true, Prediction.SERVER_ONLY);
+    }
+
+    public static boolean isDeathHead(ItemStack stack) {
+        return stack.is(Items.PLAYER_HEAD) && !deathId(stack).isEmpty();
     }
 
     private static String deathId(ItemStack head) {

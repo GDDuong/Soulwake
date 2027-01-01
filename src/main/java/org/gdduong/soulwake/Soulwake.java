@@ -23,6 +23,8 @@ import org.gdduong.soulwake.registry.ModItems;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.minecraft.world.level.GameType;
 import org.gdduong.soulwake.blocks.RevivalAltarBlockEntity;
+import org.gdduong.soulwake.ritual.Duel;
+import org.gdduong.soulwake.ritual.Encounter;
 
 import java.util.UUID;
 
@@ -41,6 +43,7 @@ public class Soulwake implements ModInitializer {
     @Override
     public void onInitialize() {
         Ghost.register();
+        Encounter.register();
         RevivalMode mode = RevivalMode.load();
         ModBlocks.registerModBlocks();
         ModItems.registerModItems();
@@ -72,7 +75,7 @@ public class Soulwake implements ModInitializer {
         // Also retire the record when an admin restores a spectator to play.
         ServerTickEvents.END_SERVER_TICK.register(server -> {
             for (ServerPlayer player : server.getPlayerList().getPlayers()) {
-                if (!player.isAlive() || !player.hasAttached(DEATH)) continue;
+                if (!player.isAlive() || !player.hasAttached(DEATH) || Duel.fighting(player)) continue;
                 if (player.hasAttached(SOLO)) {
                     // Hardcore selects Spectator after AFTER_RESPAWN.
                     if (Boolean.TRUE.equals(player.getAttached(SOLO))) {
@@ -107,6 +110,12 @@ public class Soulwake implements ModInitializer {
                 && player.distanceToSqr(net.minecraft.world.phys.Vec3.atCenterOf(pos.pos())) <= 64
                 && player.level().getBlockEntity(pos.pos()) instanceof RevivalAltarBlockEntity altar
                 && altar.isChanneling(player);
+    }
+
+    public static void loseDuel(ServerPlayer player) {
+        dropPlayerHead(player);
+        player.setGameMode(GameType.SPECTATOR);
+        Ghost.update(player, true, false);
     }
 
     private static void dropPlayerHead(ServerPlayer player) {

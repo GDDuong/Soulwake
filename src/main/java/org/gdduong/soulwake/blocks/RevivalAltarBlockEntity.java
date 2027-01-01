@@ -25,14 +25,18 @@ import org.gdduong.soulwake.RitualScene;
 import org.gdduong.soulwake.Ghost;
 import org.gdduong.soulwake.Soulwake;
 import org.gdduong.soulwake.registry.ModBlocks;
+import org.gdduong.soulwake.ritual.Encounter;
+import org.gdduong.soulwake.ritual.Duel;
+import org.gdduong.soulwake.ritual.Trials;
 
 import java.util.Set;
 import java.util.UUID;
 
 public class RevivalAltarBlockEntity extends BlockEntity {
-    private static final int OPENING = 50, REVIVE = 120, REBIRTH = 60;
+    private static final int OPENING = 50, REBIRTH = 60;
     private UUID caster, soul;
-    private InteractionHand hand;
+    private ItemStack offering = ItemStack.EMPTY;
+    private Encounter encounter;
     private int elapsed;
     private ItemContainerContents oldOfferings;
 
@@ -41,7 +45,7 @@ public class RevivalAltarBlockEntity extends BlockEntity {
     }
 
     public boolean isChanneling(ServerPlayer user) {
-        return user.getUUID().equals(caster) && elapsed < REVIVE;
+        return user.getUUID().equals(caster) && encounter != null;
     }
 
     public void begin(ServerPlayer user, InteractionHand usedHand) {
@@ -51,7 +55,8 @@ public class RevivalAltarBlockEntity extends BlockEntity {
             message(user, "spent");
             return;
         }
-        if (caster != null || Soulwake.inRitual(user) || user.isSpectator() || !user.isAlive()) return;
+        if (caster != null || Soulwake.inRitual(user) || user.isSpectator() || !user.isAlive() || Duel.fighting(user)) return;
+        returnOffering(world);
         ItemStack head = user.getItemInHand(usedHand);
         var profile = head.get(DataComponents.PROFILE);
         if (profile == null || !Soulwake.isDeathHead(head)) {
@@ -67,9 +72,21 @@ public class RevivalAltarBlockEntity extends BlockEntity {
             message(user, "invalid_death");
             return;
         }
+        var plan = Trials.choose(user, target);
+        if (plan.isEmpty()) {
+            message(user, "no_trials");
+            return;
+        }
+        if (world.getDifficulty() == net.minecraft.world.Difficulty.PEACEFUL
+                && plan.stream().anyMatch(t -> t != Trials.DUEL && t != Trials.BOUNTY)) {
+            message(user, "peaceful");
+            return;
+        }
+        offering = head.split(1);
+        setChanged();
+        encounter = new Encounter(user, worldPosition, offering, plan);
         caster = user.getUUID();
         soul = target.getUUID();
-        hand = usedHand;
         elapsed = 0;
         user.setAttached(Soulwake.RITUAL, GlobalPos.of(world.dimension(), worldPosition));
         if (target == user) {
@@ -88,40 +105,68 @@ public class RevivalAltarBlockEntity extends BlockEntity {
     }
 
     public void advance(ServerLevel world) {
-        if (caster == null) return;
-        if (elapsed < REVIVE) {
+        if (caster == null) {
+            returnOffering(world);
+            return;
+        }
+        if (encounter != null) {
             var players = world.getServer().getPlayerList();
             ServerPlayer user = players.getPlayer(caster);
             ServerPlayer target = players.getPlayer(soul);
             if (user == null || !GlobalPos.of(world.dimension(), worldPosition).equals(user.getAttached(Soulwake.RITUAL))) {
-                caster = null;
+                cancel(null, "interrupted");
                 return;
             }
             if (user.level() != world || !user.isAlive() || user.isSpectator()
-                    || !Soulwake.inRitual(user) || !eligible(user, target, user.getItemInHand(hand))) {
+                    || !Soulwake.inRitual(user) || (encounter.dueling()
+                    ? target == null || !target.isAlive() || !Soulwake.matchesDeath(target, offering)
+                    : !eligible(user, target, offering))) {
+                encounter.reward(user);
                 cancel(user, "interrupted");
                 return;
             }
-            if (elapsed + 1 == REVIVE && !revive(world, user, target)) {
+            var result = encounter.tick(user, target, ++elapsed);
+            if (result == Encounter.Result.RUNNING) {
+                if (elapsed <= OPENING) animate(world);
+                world.scheduleTick(worldPosition, ModBlocks.REVIVAL_ALTAR, 1);
+                return;
+            }
+            if (result == Encounter.Result.FAILED) {
+                cancel(user, "trial_failed");
+                return;
+            }
+            boolean duel = encounter.dueling();
+            encounter.close();
+            encounter = null;
+            elapsed = 0;
+            boolean defended = result == Encounter.Result.CASTER_WINS;
+            if (!revive(world, user, defended ? user : target, duel)) {
                 cancel(user, "revival_failed");
                 return;
             }
+            if (defended) returnOffering(world);
+            else offering = ItemStack.EMPTY;
+            setChanged();
+            if (duel && !defended) Soulwake.loseDuel(user);
         }
         elapsed++;
         animate(world);
-        if (elapsed < REVIVE + REBIRTH) world.scheduleTick(worldPosition, ModBlocks.REVIVAL_ALTAR, 1);
+        if (elapsed < REBIRTH) world.scheduleTick(worldPosition, ModBlocks.REVIVAL_ALTAR, 1);
         else caster = null;
     }
 
     private void cancel(ServerPlayer user, String reason) {
+        if (encounter != null) encounter.close();
+        encounter = null;
         caster = null;
+        if (level instanceof ServerLevel world) returnOffering(world);
         if (user == null) return;
         user.removeAttached(Soulwake.RITUAL);
         ServerPlayNetworking.send(user, new RitualScene(worldPosition, 0, false));
         message(user, reason);
     }
 
-    private boolean revive(ServerLevel world, ServerPlayer user, ServerPlayer target) {
+    private boolean revive(ServerLevel world, ServerPlayer user, ServerPlayer target, boolean duel) {
         Vec3 spawn = Vec3.atBottomCenterOf(worldPosition.above());
         var bounds = target.getDimensions(Pose.STANDING).makeBoundingBox(spawn);
         if (!world.noCollision(target, bounds) || world.containsAnyLiquid(bounds)) return false;
@@ -130,7 +175,6 @@ public class RevivalAltarBlockEntity extends BlockEntity {
                 || (target.isSpectator() && !target.setGameMode(GameType.SURVIVAL))) return false;
 
         world.setBlock(worldPosition, getBlockState().setValue(RevivalAltarBlock.SPENT, true), Block.UPDATE_ALL);
-        user.getItemInHand(hand).shrink(1);
         user.removeAttached(Soulwake.RITUAL);
         Soulwake.clearDeath(target);
         target.removeAllEffects();
@@ -144,7 +188,9 @@ public class RevivalAltarBlockEntity extends BlockEntity {
         RitualScene scene = new RitualScene(worldPosition, REBIRTH, true);
         ServerPlayNetworking.send(target, scene);
         if (user != target) ServerPlayNetworking.send(user, scene);
-        Component announcement = user == target
+        Component announcement = duel
+                ? Component.translatable("soulwake.message.duel_won", target.getDisplayName())
+                : user == target
                 ? Component.translatable("soulwake.message.returned", target.getDisplayName())
                 : Component.translatable("soulwake.message.revived", user.getDisplayName(), target.getDisplayName());
         world.getServer().getPlayerList().broadcastSystemMessage(announcement, false);
@@ -152,8 +198,8 @@ public class RevivalAltarBlockEntity extends BlockEntity {
     }
 
     private void animate(ServerLevel world) {
-        boolean rising = elapsed >= REVIVE;
-        double t = rising ? (elapsed - REVIVE) / (double) REBIRTH : elapsed / (double) REVIVE;
+        boolean rising = encounter == null;
+        double t = elapsed / (double) (rising ? REBIRTH : OPENING);
         Vec3 center = Vec3.atBottomCenterOf(worldPosition.above());
         if (!rising && elapsed % 20 == 0) {
             world.playSound(null, worldPosition, SoundEvents.AMETHYST_BLOCK_CHIME,
@@ -172,6 +218,31 @@ public class RevivalAltarBlockEntity extends BlockEntity {
         user.sendOverlayMessage(Component.translatable("soulwake.message." + key));
     }
 
+    private void returnOffering(ServerLevel world) {
+        if (offering.isEmpty()) return;
+        net.minecraft.world.Containers.dropItemStack(world, worldPosition.getX()+.5,
+                worldPosition.getY()+1, worldPosition.getZ()+.5, offering);
+        offering = ItemStack.EMPTY;
+        setChanged();
+    }
+
+    @Override
+    public void preRemoveSideEffects(BlockPos pos, BlockState state) {
+        if (level instanceof ServerLevel world) {
+            returnOffering(world);
+            returnOldOfferings(world);
+        }
+        super.preRemoveSideEffects(pos, state);
+    }
+
+    @Override
+    public void setRemoved() {
+        if (encounter != null) encounter.close();
+        encounter = null;
+        caster = null;
+        super.setRemoved();
+    }
+
     // Preserve offerings from worlds saved before the menu was retired.
     void returnOldOfferings(ServerLevel world) {
         if (oldOfferings == null) return;
@@ -185,12 +256,14 @@ public class RevivalAltarBlockEntity extends BlockEntity {
     @Override
     protected void saveAdditional(ValueOutput view) {
         super.saveAdditional(view);
+        if (!offering.isEmpty()) view.store("Offering", ItemStack.CODEC, offering);
         if (oldOfferings != null) view.store("Inventory", ItemContainerContents.CODEC, oldOfferings);
     }
 
     @Override
     protected void loadAdditional(ValueInput view) {
         super.loadAdditional(view);
+        offering = view.read("Offering", ItemStack.CODEC).orElse(ItemStack.EMPTY);
         oldOfferings = view.read("Inventory", ItemContainerContents.CODEC).orElse(null);
     }
 }

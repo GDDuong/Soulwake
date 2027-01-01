@@ -41,20 +41,20 @@ When a player dies, Soulwake associates a revival head with that particular deat
 
 ### II. Bring the fallen to the altar
 
-Right-click a **Revival Altar** while holding the head associated with the current death. The existing ritual runs for approximately **six seconds**.
+Right-click a **Revival Altar** while holding the head associated with the current death.
 
 - Remain within **eight blocks** of the altar.
-- Keep holding the offering.
+- The altar holds the head while you fight. Complete the trials shown on the boss bar.
 - Watch **three spirals of soul fire** converge.
 - Experience an opening cinematic shot of approximately **2.5 seconds**, followed by the rebirth shot (approximately **three seconds**) upon success.
 
 Cinematic framing hides the hands and HUD and uses animated letterbox bars. A spectral blue vignette and lens distortion distinguish a ghost from an ordinary spectator.
 
-**Success** consumes the revival head and changes the altar into its spent state. Its crying-obsidian surface gives way to ordinary obsidian. It can never perform another successful revival.
+**Reviving the fallen player** consumes the revival head and changes the altar into its spent state. Its crying-obsidian surface gives way to ordinary obsidian. It can never perform another successful revival.
 
 > *“This altar has given its last breath.”*
 
-Interrupted attempts do **not** spend the altar. The interactive challenge events envisioned for the middle of the ritual are **not implemented yet**: the current interval is a placeholder, not a finished minigame.
+Interrupted attempts return the head and leave the altar charged. See [combat trials and configuration](docs/mechanics.md#combat-trials) for all five standard encounters, the multiplayer bounty and the opt-in duel.
 
 ## Two ways back
 
@@ -115,7 +115,7 @@ Changes take effect after a restart and **do not retroactively convert existing 
 | Solo 1-HP ghost rules and multiplayer spectator revival | ✅ Prototype |
 | Single-use, visibly spent altars | ✅ Implemented in source |
 | Rare naturally generated altar structures and discovery guidance | 🛠️ Planned |
-| Randomized, dangerous mid-ritual challenges | 🛠️ Planned |
+| Randomized combat trials and boss bars | ✅ Prototype |
 | Timed solo survival / permanent-death deadline | 🛠️ Planned |
 
 *“Implemented in source” means code exists in the repository; it does not claim exhaustive multiplayer, hardware, or world-upgrade testing.*
@@ -153,7 +153,7 @@ The checked-in project declares Minecraft `26.3`, Fabric Loader `0.19.5`, Fabric
 
 ## The road ahead
 
-The proposed middle phase of the ritual may eventually become a genuine test of the living:
+Possible future additions to the combat trials include the following.
 
 - **Echoes** — memorize a sequence of lanterns and touch the corresponding stones.
 - **Undertow** — navigate the gaps between closing rings of soul fire.

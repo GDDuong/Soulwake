@@ -6,7 +6,7 @@ import net.minecraft.server.MinecraftServer;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.util.Locale;
-import java.util.Properties;
+import org.gdduong.soulwake.ritual.Trials;
 
 enum RevivalMode {
     AUTO, SINGLEPLAYER, MULTIPLAYER;
@@ -15,9 +15,9 @@ enum RevivalMode {
         var path = FabricLoader.getInstance().getConfigDir().resolve("soulwake.properties");
         try {
             if (Files.notExists(path)) {
-                Files.writeString(path, "# AUTO, SINGLEPLAYER or MULTIPLAYER. Restart the server after editing.\nmode=AUTO\n");
+                Files.writeString(path, Trials.DEFAULTS);
             }
-            var settings = new Properties();
+            var settings = Trials.settings;
             try (var input = Files.newBufferedReader(path)) {
                 settings.load(input);
             }
